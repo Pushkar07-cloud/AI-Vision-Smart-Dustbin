@@ -16,8 +16,13 @@
         "name": "mobilenetv2",
         "path": "models/waste_classifier.pth",
         "input_size": 224,
-        "confidence_threshold": 0.70,
-        "categories": ["metal", "organic", "paper", "plastic"],
+        "confidence_threshold": 0.7,
+        "categories": [
+            "metal",
+            "organic",
+            "paper",
+            "plastic"
+        ],
         "batch_size": 32,
         "learning_rate": 0.001,
         "epochs": 15,

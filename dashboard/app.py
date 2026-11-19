@@ -432,93 +432,9 @@ with tab_live:
         stream_url = f"http://{input_cam_ip}:{saved_cam_port}/video"
         
         # Camera mode selector for ultra-fast, zero-friction usage
-        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📹 Raw Stream (/video)", "📷 Browser Direct Camera"], horizontal=True)
+        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], horizontal=True)
 
         if cam_mode == "📱 Live IP Webcam Stream":
-            player_html = f"""
-            <!DOCTYPE html>
-            <html>
-            <head>
-            <style>
-                body {{ margin: 0; padding: 0; background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }}
-                .video-box {{
-                    background: #111;
-                    border-radius: 12px;
-                    overflow: hidden;
-                    text-align: center;
-                    border: 1px solid #333;
-                    position: relative;
-                    height: 360px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                }}
-                .video-box img {{
-                    max-width: 100%;
-                    max-height: 100%;
-                    object-fit: contain;
-                    display: block;
-                }}
-                .badge {{
-                    position: absolute;
-                    top: 10px;
-                    left: 12px;
-                    background: rgba(0,0,0,0.7);
-                    color: #00e676;
-                    padding: 4px 10px;
-                    border-radius: 16px;
-                    font-size: 11px;
-                    font-weight: 600;
-                    display: flex;
-                    align-items: center;
-                    gap: 6px;
-                }}
-                .badge-dot {{
-                    width: 8px;
-                    height: 8px;
-                    background: #00e676;
-                    border-radius: 50%;
-                    display: inline-block;
-                }}
-            </style>
-            </head>
-            <body>
-            <div class="video-box">
-                <img id="liveCamFeed" src="http://{input_cam_ip}:{saved_cam_port}/shot.jpg" alt="Connecting to IP Webcam..." onerror="this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+phone+camera...';" />
-                <div class="badge">
-                    <span class="badge-dot"></span> LIVE HD STREAM
-                </div>
-            </div>
-            <script>
-                (function() {{
-                    var img = document.getElementById('liveCamFeed');
-                    var baseUrl = 'http://{input_cam_ip}:{saved_cam_port}/shot.jpg';
-                    var running = true;
-                    function fetchFrame() {{
-                        if (!running) return;
-                        var nextImg = new Image();
-                        nextImg.onload = function() {{
-                            if (img) img.src = nextImg.src;
-                            setTimeout(fetchFrame, 60);
-                        }};
-                        nextImg.onerror = function() {{
-                            setTimeout(fetchFrame, 1000);
-                        }};
-                        nextImg.src = baseUrl + '?t=' + Date.now();
-                    }}
-                    fetchFrame();
-                }})();
-            </script>
-            </body>
-            </html>
-            """
-            components.html(player_html, height=370)
-            col_hint1, col_hint2 = st.columns([2, 1])
-            with col_hint1:
-                st.caption(f"Continuous live feed via `http://{input_cam_ip}:{saved_cam_port}/shot.jpg`")
-            with col_hint2:
-                st.markdown(f'<a href="http://{input_cam_ip}:{saved_cam_port}/" target="_blank" style="font-size: 0.8rem; text-decoration: none; font-weight: 500;">🌐 Open Phone Control Panel</a>', unsafe_allow_html=True)
-        elif cam_mode == "📹 Raw Stream (/video)":
             st.markdown(f"""
             <div style="background: #111; border-radius: 12px; overflow: hidden; text-align: center; margin-bottom: 8px; border: 1px solid #333;">
                 <img src="{stream_url}" style="width: 100%; max-height: 380px; object-fit: contain; display: block;" 
@@ -526,11 +442,17 @@ with tab_live:
                      onerror="this.onerror=null; this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+IP+Webcam+at+{input_cam_ip}:{saved_cam_port}';" />
             </div>
             """, unsafe_allow_html=True)
-            col_hint1, col_hint2 = st.columns([2, 1])
+            col_hint1, col_hint2 = st.columns([1, 1])
             with col_hint1:
-                st.caption(f"Raw MJPEG: `{stream_url}`")
+                if st.button("📸 Grab Instant Frame", use_container_width=True):
+                    preview_frame = system.camera.capture_frame()
+                    if preview_frame is not None:
+                        st.session_state["cached_preview"] = cv2.cvtColor(preview_frame, cv2.COLOR_BGR2RGB)
             with col_hint2:
-                st.markdown(f'<a href="{stream_url}" target="_blank" style="font-size: 0.8rem; text-decoration: none; font-weight: 500;">🔗 Open Raw URL</a>', unsafe_allow_html=True)
+                st.markdown(f'<a href="http://{input_cam_ip}:{saved_cam_port}/" target="_blank" style="display: block; text-align: center; padding: 7px; font-size: 0.85rem; text-decoration: none; font-weight: 500; border: 1px solid #ccc; border-radius: 20px;">🌐 Open Phone Control Panel</a>', unsafe_allow_html=True)
+                
+            if "cached_preview" in st.session_state and st.session_state["cached_preview"] is not None:
+                st.image(st.session_state["cached_preview"], caption="Captured Frame Preview (Direct from Phone)", use_container_width=True)
         else:
             browser_img = st.camera_input("Snap picture of waste item")
             if browser_img is not None:
@@ -625,10 +547,12 @@ with tab_live:
             lat_inf = res.get("latency_infer_ms")
             
             speed_badge = ""
-            if lat_tot is not None:
+            if lat_tot is not None and isinstance(lat_tot, (int, float)):
+                cam_txt = f" • 📷 Cam: {lat_cam:.0f}ms" if (lat_cam is not None and isinstance(lat_cam, (int, float))) else ""
+                inf_txt = f" • 🧠 M4 MPS: {lat_inf:.0f}ms" if (lat_inf is not None and isinstance(lat_inf, (int, float))) else ""
                 speed_badge = f"""
                 <div style="margin-top: 8px; font-size: 0.8rem; color: #202124; background: #e8f0fe; border-radius: 8px; padding: 4px 8px; display: inline-block;">
-                    ⚡ <strong>{lat_tot:.0f}ms Total</strong> (📷 Cam: {lat_cam:.0f}ms • 🧠 M4 MPS: {lat_inf:.0f}ms)
+                    ⚡ <strong>{lat_tot:.0f}ms Total</strong>{cam_txt}{inf_txt}
                 </div>
                 """
             
@@ -702,10 +626,15 @@ with tab_live:
         
         col_m1, col_m2 = st.columns(2)
         with col_m1:
+            raw_dist = u_status.get('distance_cm')
+            if raw_dist is not None and isinstance(raw_dist, (int, float)):
+                dist_str = f"{float(raw_dist):.1f} <span style='font-size: 1rem;'>cm</span>"
+            else:
+                dist_str = "<span style='font-size: 1.2rem; color: #1b6d2e;'>Standby</span>"
             st.markdown(f"""
             <div class="md3-metric-tile">
-                <div class="label">Ultrasonic Distance</div>
-                <div class="value">{u_status.get('distance_cm', 0.0):.1f} <span style="font-size: 1rem;">cm</span></div>
+                <div class="label">Ultrasonic Sensor</div>
+                <div class="value">{dist_str}</div>
             </div>
             """, unsafe_allow_html=True)
         with col_m2:

@@ -74,19 +74,20 @@ class CameraManager:
             return self._generate_simulation_frame()
         
         # Fast snapshot fetch via HTTP (zero stream buffering lag)
-        try:
-            response = self.session.get(self.snapshot_url, timeout=1.5)
-            if response.status_code == 200:
-                img_array = np.frombuffer(response.content, dtype=np.uint8)
-                frame = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
-                if frame is not None:
-                    frame = cv2.resize(frame, self.resolution)
-                    self.last_frame = frame
-                    self.last_capture_time = time.time()
-                    self.connected = True
-                    return frame
-        except Exception as e:
-            logger.debug(f"Snapshot fetch failed: {e}")
+        for url in [self.snapshot_url, f"http://{self.ip}:{self.port}/photo.jpg"]:
+            try:
+                response = self.session.get(url, timeout=1.5)
+                if response.status_code == 200 and len(response.content) > 1000:
+                    img_array = np.frombuffer(response.content, dtype=np.uint8)
+                    frame = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
+                    if frame is not None:
+                        frame = cv2.resize(frame, self.resolution)
+                        self.last_frame = frame
+                        self.last_capture_time = time.time()
+                        self.connected = True
+                        return frame
+            except Exception as e:
+                logger.debug(f"Capture attempt failed for {url}: {e}")
         
         # Fallback to VideoCapture if opened
         try:
