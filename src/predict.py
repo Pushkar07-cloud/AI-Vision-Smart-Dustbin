@@ -9,6 +9,7 @@ import logging
 from typing import Tuple, Optional
 
 import numpy as np
+import cv2
 import torch
 import torch.nn.functional as F
 from PIL import Image
@@ -92,6 +93,48 @@ class WasteClassifier:
             logger.error(f"Failed to load model: {e}")
             return False
     
+    def check_e_waste_signature(self, image: np.ndarray) -> Tuple[bool, str]:
+        """
+        Detect electronic waste (PCBs, circuit boards, chips, electronic wiring).
+        Electronic waste is non-domestic / hazardous and must be rejected from 4-bin recyclables.
+        """
+        try:
+            h, w = image.shape[:2]
+            total_pixels = h * w
+            if total_pixels == 0:
+                return False, ""
+            
+            # Convert to HSV and grayscale
+            hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+            gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+            
+            # Green PCB substrate mask (FR4 epoxy)
+            mask_green = cv2.inRange(hsv, np.array([35, 45, 25]), np.array([85, 255, 220]))
+            # Blue PCB substrate mask (e.g. Arduino, ESP32)
+            mask_blue = cv2.inRange(hsv, np.array([98, 55, 30]), np.array([135, 255, 220]))
+            
+            green_ratio = np.count_nonzero(mask_green) / total_pixels
+            blue_ratio = np.count_nonzero(mask_blue) / total_pixels
+            
+            # Canny edge density (solder pads, IC pins, bus traces)
+            edges = cv2.Canny(gray, 70, 160)
+            edge_density = np.count_nonzero(edges) / total_pixels
+            
+            # Specular metallic highlights on solder points
+            bright = cv2.inRange(gray, 210, 255)
+            bright_ratio = np.count_nonzero(bright) / total_pixels
+            
+            if (green_ratio > 0.14 or blue_ratio > 0.14) and edge_density > 0.015:
+                return True, "Electronic PCB / Circuit board detected (Hazardous E-Waste)"
+                
+            if edge_density > 0.08 and 0.01 < bright_ratio < 0.20:
+                return True, "Electronic component array / wiring detected"
+                
+        except Exception as e:
+            logger.debug(f"E-waste signature check error: {e}")
+            
+        return False, ""
+
     def predict(self, image: np.ndarray) -> dict:
         """
         Classify a waste image.
@@ -116,6 +159,9 @@ class WasteClassifier:
             }
         
         try:
+            # 1. First check for electronic waste / out-of-scope non-domestic waste
+            is_ewaste, ewaste_reason = self.check_e_waste_signature(image)
+            
             # Convert numpy array to PIL Image
             pil_image = Image.fromarray(image)
             
@@ -127,18 +173,31 @@ class WasteClassifier:
                 outputs = self.model(input_tensor)
                 probabilities = F.softmax(outputs, dim=1)
             
+            # All scores
+            all_scores = {}
+            for i, name in enumerate(self.class_names):
+                all_scores[name] = round(probabilities[0][i].item(), 4)
+            
+            # If electronic waste was visually detected, override rejection immediately
+            if is_ewaste:
+                logger.warning(f"Safety Gate: {ewaste_reason}")
+                return {
+                    "category": "E-WASTE",
+                    "confidence": 0.95,
+                    "status": "REJECTED",
+                    "reason": ewaste_reason,
+                    "all_scores": all_scores,
+                    "threshold": self.confidence_threshold,
+                    "is_ewaste": True
+                }
+
             # Get prediction
             confidence, predicted_idx = torch.max(probabilities, 1)
             confidence = confidence.item()
             predicted_idx = predicted_idx.item()
             predicted_category = self.class_names[predicted_idx]
             
-            # All scores
-            all_scores = {}
-            for i, name in enumerate(self.class_names):
-                all_scores[name] = round(probabilities[0][i].item(), 4)
-            
-            # Determine status
+            # Determine status based on confidence threshold
             if confidence >= self.confidence_threshold:
                 status = "ACCEPTED"
             else:

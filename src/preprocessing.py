@@ -49,9 +49,10 @@ def get_val_transforms(input_size: int = 224) -> transforms.Compose:
 
 
 def get_inference_transforms(input_size: int = 224) -> transforms.Compose:
-    """Get transforms for single image inference."""
+    """Get transforms for single image inference with aspect-ratio preserving center crop."""
     return transforms.Compose([
-        transforms.Resize((input_size, input_size)),
+        transforms.Resize(int(input_size * 1.14)),  # Resize to 256 for 224 target
+        transforms.CenterCrop(input_size),
         transforms.ToTensor(),
         transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])

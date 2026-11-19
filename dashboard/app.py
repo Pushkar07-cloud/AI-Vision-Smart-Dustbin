@@ -81,6 +81,9 @@ MD3_CSS = """
         --cat-unknown-bg: #f5f5f5;
         --cat-unknown-text: #616161;
         --cat-unknown-border: #e0e0e0;
+        --cat-ewaste-bg: #ffebee;
+        --cat-ewaste-text: #b71c1c;
+        --cat-ewaste-border: #ef5350;
     }
 
     html, body, [class*="css"] {
@@ -221,6 +224,11 @@ MD3_CSS = """
         background: var(--cat-unknown-bg);
         border-color: var(--cat-unknown-border);
         color: var(--cat-unknown-text);
+    }
+    .md3-hero-prediction.E-WASTE {
+        background: var(--cat-ewaste-bg);
+        border-color: var(--cat-ewaste-border);
+        color: var(--cat-ewaste-text);
     }
 
     /* Buttons Styling */
@@ -435,24 +443,41 @@ with tab_live:
         cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], horizontal=True)
 
         if cam_mode == "📱 Live IP Webcam Stream":
-            st.markdown(f"""
-            <div style="background: #111; border-radius: 12px; overflow: hidden; text-align: center; margin-bottom: 8px; border: 1px solid #333;">
-                <img src="{stream_url}" style="width: 100%; max-height: 380px; object-fit: contain; display: block;" 
-                     alt="Live Camera Feed"
-                     onerror="this.onerror=null; this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+IP+Webcam+at+{input_cam_ip}:{saved_cam_port}';" />
-            </div>
-            """, unsafe_allow_html=True)
-            col_hint1, col_hint2 = st.columns([1, 1])
+            col_hint1, col_hint2, col_hint3 = st.columns([1.3, 1.2, 1.3])
             with col_hint1:
-                if st.button("📸 Grab Instant Frame", use_container_width=True):
+                run_live = st.toggle("🔴 Stream Live Video", value=False, help="Continuous real-time video stream via Streamlit WebSocket")
+            with col_hint2:
+                btn_grab = st.button("📸 Grab Single Frame", use_container_width=True)
+            with col_hint3:
+                st.markdown(f'<a href="http://{input_cam_ip}:{saved_cam_port}/" target="_blank" style="display: block; text-align: center; padding: 7px; font-size: 0.85rem; text-decoration: none; font-weight: 500; border: 1px solid #ccc; border-radius: 20px;">🌐 Open Phone Panel</a>', unsafe_allow_html=True)
+
+            feed_placeholder = st.empty()
+
+            if run_live:
+                # Direct Streamlit WebSocket live stream (works in Safari, Chrome, and phones with ZERO CORS/PNA issues)
+                st.caption("🔴 Live Stream Active. Toggle OFF to freeze.")
+                stream_count = 0
+                while run_live and stream_count < 120:  # Stream for up to ~15 seconds per turn to keep UI responsive
+                    frame = system.camera.capture_frame()
+                    if frame is not None:
+                        feed_placeholder.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), caption="● LIVE CAMERA FEED", use_container_width=True)
+                    time.sleep(0.08)
+                    stream_count += 1
+            elif btn_grab or ("cached_preview" in st.session_state and st.session_state["cached_preview"] is not None):
+                if btn_grab:
                     preview_frame = system.camera.capture_frame()
                     if preview_frame is not None:
                         st.session_state["cached_preview"] = cv2.cvtColor(preview_frame, cv2.COLOR_BGR2RGB)
-            with col_hint2:
-                st.markdown(f'<a href="http://{input_cam_ip}:{saved_cam_port}/" target="_blank" style="display: block; text-align: center; padding: 7px; font-size: 0.85rem; text-decoration: none; font-weight: 500; border: 1px solid #ccc; border-radius: 20px;">🌐 Open Phone Control Panel</a>', unsafe_allow_html=True)
-                
-            if "cached_preview" in st.session_state and st.session_state["cached_preview"] is not None:
-                st.image(st.session_state["cached_preview"], caption="Captured Frame Preview (Direct from Phone)", use_container_width=True)
+                if st.session_state.get("cached_preview") is not None:
+                    feed_placeholder.image(st.session_state["cached_preview"], caption="Camera Frame Snapshot", use_container_width=True)
+            else:
+                # Default view: grab initial frame directly
+                preview_frame = system.camera.capture_frame()
+                if preview_frame is not None:
+                    st.session_state["cached_preview"] = cv2.cvtColor(preview_frame, cv2.COLOR_BGR2RGB)
+                    feed_placeholder.image(st.session_state["cached_preview"], caption="Camera Ready (Toggle '🔴 Stream Live Video' for real-time motion)", use_container_width=True)
+                else:
+                    feed_placeholder.info(f"Connecting to phone camera at {input_cam_ip}:{saved_cam_port}...")
         else:
             browser_img = st.camera_input("Snap picture of waste item")
             if browser_img is not None:
@@ -557,20 +582,35 @@ with tab_live:
                 """
             
             # Hero Prediction Card
-            icon_map = {"PLASTIC": "🥤", "ORGANIC": "🍌", "PAPER": "📄", "METAL": "🥫", "UNKNOWN": "❓"}
+            icon_map = {
+                "PLASTIC": "🥤",
+                "ORGANIC": "🍌",
+                "PAPER": "📄",
+                "METAL": "🥫",
+                "E-WASTE": "🚫",
+                "UNKNOWN": "❓"
+            }
             cat_icon = icon_map.get(cat, "📦")
             
+            if cat == "E-WASTE":
+                badge_markup = '<span class="md3-badge md3-badge-offline">✕ Blocked: Hazardous E-Waste</span>'
+                status_subtitle = res.get("reason", "Electronic waste cannot be sorted into domestic bins.")
+            elif status == "ACCEPTED":
+                badge_markup = '<span class="md3-badge md3-badge-online">✓ Actuation Triggered</span>'
+                status_subtitle = f"Confidence: <strong>{conf:.1%}</strong> • Threshold: <strong>{thresh:.0%}</strong>"
+            else:
+                badge_markup = '<span class="md3-badge md3-badge-offline">✕ Rejected to Unknown Bin</span>'
+                status_subtitle = f"Confidence: <strong>{conf:.1%}</strong> • Threshold: <strong>{thresh:.0%}</strong>"
+
             st.markdown(f"""
             <div class="md3-hero-prediction {cat}">
                 <div style="font-size: 2.2rem; margin-bottom: 4px;">{cat_icon}</div>
                 <div style="font-size: 1.6rem; font-weight: 700; letter-spacing: 0.5px;">{cat}</div>
                 <div style="font-size: 0.95rem; margin-top: 4px; font-weight: 500;">
-                    Confidence: <strong>{conf:.1%}</strong> • Threshold: <strong>{thresh:.0%}</strong>
+                    {status_subtitle}
                 </div>
                 <div style="margin-top: 8px;">
-                    <span class="md3-badge {'md3-badge-online' if status == 'ACCEPTED' else 'md3-badge-offline'}">
-                        {'✓ Actuation Triggered' if status == 'ACCEPTED' else '✕ Rejected to Unknown Bin'}
-                    </span>
+                    {badge_markup}
                 </div>
                 {speed_badge}
             </div>
