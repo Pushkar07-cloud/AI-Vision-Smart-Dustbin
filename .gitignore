@@ -10,6 +10,8 @@ env/
 
 # Raw downloaded archives and cache
 data/downloads/
+data/*.log
+*.log
 .DS_Store
 *.swp
 *.swo
