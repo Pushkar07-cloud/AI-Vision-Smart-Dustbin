@@ -258,6 +258,7 @@ def save_config(cfg: dict):
 
 if "sorting_system" not in st.session_state:
     st.session_state.sorting_system = SortingSystem(CONFIG_PATH)
+    st.session_state.sorting_system.initialize()
 
 system: SortingSystem = st.session_state.sorting_system
 
@@ -382,23 +383,69 @@ with tab_live:
         st.markdown('<div class="md3-card">', unsafe_allow_html=True)
         st.markdown('<div class="md3-card-header">📹 Optical Sensor Feed (Android IP Stream)</div>', unsafe_allow_html=True)
         
-        cam_cfg = load_config().get("camera", {})
-        cam_ip = cam_cfg.get("ip_address", "192.168.1.100")
-        cam_port = cam_cfg.get("port", 8080)
-        stream_url = f"http://{cam_ip}:{cam_port}/video"
+        cfg = load_config()
+        cam_cfg = cfg.get("camera", {})
+        saved_cam_ip = cam_cfg.get("ip_address", "172.22.172.91")
+        saved_cam_port = cam_cfg.get("port", 8080)
+        
+        # Inline IP Quick Tools
+        q_c1, q_c2, q_c3 = st.columns([2.2, 1.1, 1.3])
+        with q_c1:
+            input_cam_ip = st.text_input("Camera IP", value=saved_cam_ip, label_visibility="collapsed", placeholder="e.g. 172.22.172.91")
+        with q_c2:
+            if st.button("💾 Apply IP", use_container_width=True):
+                cfg["camera"]["ip_address"] = input_cam_ip
+                save_config(cfg)
+                system.camera.ip = input_cam_ip
+                system.camera.stream_url = f"http://{input_cam_ip}:{saved_cam_port}/video"
+                system.camera.snapshot_url = f"http://{input_cam_ip}:{saved_cam_port}/shot.jpg"
+                system.camera.connect()
+                st.toast(f"Camera IP set to {input_cam_ip}")
+                st.rerun()
+        with q_c3:
+            if st.button("🔍 Auto-Detect", use_container_width=True, help="Scan Wi-Fi subnet for phone camera and ESP32"):
+                from src.network_discovery import scan_devices_on_subnet
+                with st.spinner("Scanning Wi-Fi..."):
+                    d_cam, d_esp = scan_devices_on_subnet()
+                    msg = []
+                    if d_cam:
+                        cfg["camera"]["ip_address"] = d_cam
+                        system.camera.ip = d_cam
+                        system.camera.stream_url = f"http://{d_cam}:{saved_cam_port}/video"
+                        system.camera.snapshot_url = f"http://{d_cam}:{saved_cam_port}/shot.jpg"
+                        system.camera.connect()
+                        msg.append(f"Cam: {d_cam}")
+                    if d_esp:
+                        cfg["esp32"]["wifi_ip"] = d_esp
+                        cfg["esp32"]["connection_type"] = "wifi"
+                        cfg["system"]["simulation_mode"] = False
+                        system.esp32.wifi_ip = d_esp
+                        system.esp32.connection_type = "wifi"
+                        system.esp32.simulation_mode = False
+                        system.esp32.connect()
+                        msg.append(f"ESP32: {d_esp}")
+                    save_config(cfg)
+                    st.toast("Discovered: " + (", ".join(msg) if msg else "None found"))
+                    st.rerun()
+
+        stream_url = f"http://{input_cam_ip}:{saved_cam_port}/video"
         
         # Camera mode selector for ultra-fast, zero-friction usage
         cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], horizontal=True)
 
         if cam_mode == "📱 Live IP Webcam Stream":
             st.markdown(f"""
-            <div style="background: #111; border-radius: 12px; overflow: hidden; text-align: center; margin-bottom: 12px; border: 1px solid #333;">
+            <div style="background: #111; border-radius: 12px; overflow: hidden; text-align: center; margin-bottom: 8px; border: 1px solid #333;">
                 <img src="{stream_url}" style="width: 100%; max-height: 380px; object-fit: contain; display: block;" 
                      alt="Live Camera Feed"
-                     onerror="this.onerror=null; this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+IP+Webcam+at+{cam_ip}:{cam_port}';" />
+                     onerror="this.onerror=null; this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+IP+Webcam+at+{input_cam_ip}:{saved_cam_port}';" />
             </div>
             """, unsafe_allow_html=True)
-            st.caption(f"Streaming live from: `{stream_url}` (Point phone camera at waste slot)")
+            col_hint1, col_hint2 = st.columns([2, 1])
+            with col_hint1:
+                st.caption(f"Streaming from: `{stream_url}`")
+            with col_hint2:
+                st.markdown(f'<a href="{stream_url}" target="_blank" style="font-size: 0.8rem; text-decoration: none; font-weight: 500;">🔗 Open Stream Directly</a>', unsafe_allow_html=True)
         else:
             browser_img = st.camera_input("Snap picture of waste item")
             if browser_img is not None:
@@ -406,7 +453,12 @@ with tab_live:
                 pil_img = Image.open(browser_img).convert("RGB")
                 img_np = np.array(pil_img)
                 # Instant classification
+                t0 = time.time()
                 result = system.classifier.predict(img_np)
+                t_inf = (time.time() - t0) * 1000
+                result["latency_cam_ms"] = 0.0
+                result["latency_infer_ms"] = round(t_inf, 1)
+                result["latency_total_ms"] = round(t_inf, 1)
                 st.session_state.last_classified_result = result
                 cat = result["category"]
                 if result["status"] == "ACCEPTED":
@@ -422,17 +474,32 @@ with tab_live:
 
         st.markdown("---")
         # Action button with ultra-fast instant evaluation
-        btn_capture = st.button("⚡ Instant Capture & Sort Waste Item", type="primary", use_container_width=True)
-        if btn_capture:
+        btn_col1, btn_col2 = st.columns([1.8, 1.2])
+        with btn_col1:
+            btn_capture = st.button("⚡ Instant Capture & Sort Waste Item", type="primary", use_container_width=True)
+        with btn_col2:
+            auto_eval = st.toggle("🔄 Continuous Auto (1s)", value=False, help="Continuously classify waste every second")
+
+        if btn_capture or auto_eval:
+            t_total_0 = time.time()
             if not system.classifier.is_loaded():
                 system.classifier.load_model()
             
             # Fast snapshot grab
-            system.camera.last_capture_time = 0
-            img_rgb = system.camera.capture_for_classification()
+            t_cam_0 = time.time()
+            img_rgb = system.camera.capture_for_classification(force=True)
+            t_cam = (time.time() - t_cam_0) * 1000
+            
             if img_rgb is not None:
                 # Fast inference: takes only 11ms on M4!
+                t_inf_0 = time.time()
                 result = system.classifier.predict(img_rgb)
+                t_inf = (time.time() - t_inf_0) * 1000
+                total_latency = (time.time() - t_total_0) * 1000
+                
+                result["latency_cam_ms"] = round(t_cam, 1)
+                result["latency_infer_ms"] = round(t_inf, 1)
+                result["latency_total_ms"] = round(total_latency, 1)
                 st.session_state.last_classified_result = result
                 
                 # Execute sorting asynchronously (non-blocking)
@@ -449,9 +516,12 @@ with tab_live:
                     system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
                     system.total_items += 1
                     system._record_event(result, "REJECTED_UNKNOWN")
+                
+                if auto_eval:
+                    time.sleep(1.0)
                 st.rerun()
             else:
-                st.warning(f"Could not connect to {cam_ip}:{cam_port}. Ensure 'Start server' is tapped in IP Webcam app.")
+                st.warning(f"Could not connect to {input_cam_ip}:{saved_cam_port}. Ensure 'Start server' is running in IP Webcam.")
 
         st.markdown('</div>', unsafe_allow_html=True)
 
@@ -465,6 +535,17 @@ with tab_live:
             conf = res["confidence"]
             status = res["status"]
             thresh = res.get("threshold", 0.70)
+            lat_tot = res.get("latency_total_ms")
+            lat_cam = res.get("latency_cam_ms")
+            lat_inf = res.get("latency_infer_ms")
+            
+            speed_badge = ""
+            if lat_tot is not None:
+                speed_badge = f"""
+                <div style="margin-top: 8px; font-size: 0.8rem; color: #202124; background: #e8f0fe; border-radius: 8px; padding: 4px 8px; display: inline-block;">
+                    ⚡ <strong>{lat_tot:.0f}ms Total</strong> (📷 Cam: {lat_cam:.0f}ms • 🧠 M4 MPS: {lat_inf:.0f}ms)
+                </div>
+                """
             
             # Hero Prediction Card
             icon_map = {"PLASTIC": "🥤", "ORGANIC": "🍌", "PAPER": "📄", "METAL": "🥫", "UNKNOWN": "❓"}
@@ -482,6 +563,7 @@ with tab_live:
                         {'✓ Actuation Triggered' if status == 'ACCEPTED' else '✕ Rejected to Unknown Bin'}
                     </span>
                 </div>
+                {speed_badge}
             </div>
             """, unsafe_allow_html=True)
             
@@ -675,24 +757,52 @@ with tab_settings:
     
     col_c1, col_c2 = st.columns(2)
     with col_c1:
-        cam_ip = st.text_input("Android Phone IP Address", cfg.get("camera", {}).get("ip_address", "192.168.1.100"))
+        st.markdown("##### 📷 Camera Settings")
+        cam_ip = st.text_input("Android Phone IP Address", cfg.get("camera", {}).get("ip_address", "172.22.172.91"))
         cam_port = st.number_input("IP Webcam Port", value=int(cfg.get("camera", {}).get("port", 8080)), min_value=1, max_value=65535)
         thresh_val = st.slider("Classification Gate Threshold", 0.50, 0.95, float(cfg.get("model", {}).get("confidence_threshold", 0.70)), step=0.05)
     
     with col_c2:
-        esp_port = st.text_input("ESP32 USB Serial Port", cfg.get("esp32", {}).get("port", "/dev/cu.usbserial-0001"))
-        baud = st.selectbox("Baud Rate", [115200, 9600, 57600], index=0)
-        sim_val = st.toggle("Enable Simulation Mode (No Hardware Required)", value=cfg.get("system", {}).get("simulation_mode", True))
+        st.markdown("##### 🤖 ESP32 Actuator Settings")
+        conn_mode = st.radio("ESP32 Connection Interface", ["wifi", "serial"], index=0 if cfg.get("esp32", {}).get("connection_type", "wifi") == "wifi" else 1, horizontal=True)
+        if conn_mode == "wifi":
+            esp_wifi_ip = st.text_input("ESP32 Wi-Fi IP Address", cfg.get("esp32", {}).get("wifi_ip", "172.22.172.6"))
+            esp_wifi_port = st.number_input("ESP32 Wi-Fi HTTP Port", value=int(cfg.get("esp32", {}).get("wifi_port", 80)), min_value=1, max_value=65535)
+            esp_port = cfg.get("esp32", {}).get("port", "/dev/cu.usbserial-0001")
+            baud = cfg.get("esp32", {}).get("baud_rate", 115200)
+        else:
+            esp_port = st.text_input("ESP32 USB Serial Port", cfg.get("esp32", {}).get("port", "/dev/cu.usbserial-0001"))
+            baud = st.selectbox("Baud Rate", [115200, 9600, 57600], index=0)
+            esp_wifi_ip = cfg.get("esp32", {}).get("wifi_ip", "172.22.172.6")
+            esp_wifi_port = cfg.get("esp32", {}).get("wifi_port", 80)
+        
+        sim_val = st.toggle("Enable Simulation Mode (No Hardware Required)", value=cfg.get("system", {}).get("simulation_mode", False))
 
     if st.button("Apply & Save All Parameters", type="primary"):
         cfg["camera"]["ip_address"] = cam_ip
         cfg["camera"]["port"] = cam_port
         cfg["model"]["confidence_threshold"] = thresh_val
+        cfg["esp32"]["connection_type"] = conn_mode
+        cfg["esp32"]["wifi_ip"] = esp_wifi_ip
+        cfg["esp32"]["wifi_port"] = esp_wifi_port
         cfg["esp32"]["port"] = esp_port
         cfg["esp32"]["baud_rate"] = baud
         cfg["system"]["simulation_mode"] = sim_val
         save_config(cfg)
-        st.success("All configuration changes saved. Please re-initialize system to apply network/hardware updates.")
+        
+        # Apply to live system
+        system.camera.ip = cam_ip
+        system.camera.port = cam_port
+        system.camera.stream_url = f"http://{cam_ip}:{cam_port}/video"
+        system.camera.snapshot_url = f"http://{cam_ip}:{cam_port}/shot.jpg"
+        system.esp32.connection_type = conn_mode
+        system.esp32.wifi_ip = esp_wifi_ip
+        system.esp32.wifi_port = esp_wifi_port
+        system.esp32.simulation_mode = sim_val
+        system.classifier.confidence_threshold = thresh_val
+        system.initialize()
+        
+        st.success("All configuration changes saved and live system re-initialized!")
         st.rerun()
 
     st.markdown('</div>', unsafe_allow_html=True)

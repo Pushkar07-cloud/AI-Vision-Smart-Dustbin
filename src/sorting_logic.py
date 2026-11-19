@@ -15,10 +15,16 @@ from pathlib import Path
 
 import numpy as np
 
-from camera import CameraManager
-from predict import WasteClassifier
-from esp32_controller import ESP32Controller
-from ultrasonic import UltrasonicSensor, FillLevelMonitor
+try:
+    from src.camera import CameraManager
+    from src.predict import WasteClassifier
+    from src.esp32_controller import ESP32Controller
+    from src.ultrasonic import UltrasonicSensor, FillLevelMonitor
+except ImportError:
+    from camera import CameraManager
+    from predict import WasteClassifier
+    from esp32_controller import ESP32Controller
+    from ultrasonic import UltrasonicSensor, FillLevelMonitor
 
 logger = logging.getLogger(__name__)
 

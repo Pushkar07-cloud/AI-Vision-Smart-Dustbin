@@ -53,50 +53,29 @@ class CameraManager:
             try:
                 logger.info(f"Connecting to camera at {self.stream_url} (attempt {attempt + 1}/{self.max_retries})")
                 
-                # Test connection with snapshot first
-                response = requests.get(self.snapshot_url, timeout=self.timeout)
+                # Test connection with fast snapshot
+                response = self.session.get(self.snapshot_url, timeout=self.timeout)
                 if response.status_code == 200:
-                    # Open video stream
-                    self.cap = cv2.VideoCapture(self.stream_url)
-                    if self.cap.isOpened():
-                        self.connected = True
-                        logger.info("Camera connected successfully!")
-                        return True
-                    else:
-                        # Fall back to snapshot mode
-                        logger.warning("Video stream failed, using snapshot mode")
-                        self.connected = True
-                        self.cap = None
-                        return True
+                    self.connected = True
+                    logger.info("Camera connected successfully via snapshot/stream API!")
+                    return True
                         
             except requests.exceptions.RequestException as e:
                 logger.warning(f"Connection attempt {attempt + 1} failed: {e}")
-                time.sleep(1)
+                time.sleep(0.5)
         
         logger.error(f"Failed to connect to camera after {self.max_retries} attempts")
         self.connected = False
         return False
     
     def capture_frame(self) -> Optional[np.ndarray]:
-        """Capture a single frame from the camera."""
-        if not self.connected:
-            logger.error("Camera not connected. Call connect() first.")
-            return None
-        
+        """Capture a single frame from the camera with ultra-low latency."""
         if self.simulation_mode:
             return self._generate_simulation_frame()
         
+        # Fast snapshot fetch via HTTP (zero stream buffering lag)
         try:
-            if self.cap and self.cap.isOpened():
-                ret, frame = self.cap.read()
-                if ret:
-                    frame = cv2.resize(frame, self.resolution)
-                    self.last_frame = frame
-                    self.last_capture_time = time.time()
-                    return frame
-            
-            # Fallback: snapshot mode
-            response = self.session.get(self.snapshot_url, timeout=2.0)
+            response = self.session.get(self.snapshot_url, timeout=1.5)
             if response.status_code == 200:
                 img_array = np.frombuffer(response.content, dtype=np.uint8)
                 frame = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
@@ -104,18 +83,31 @@ class CameraManager:
                     frame = cv2.resize(frame, self.resolution)
                     self.last_frame = frame
                     self.last_capture_time = time.time()
+                    self.connected = True
                     return frame
-                    
         except Exception as e:
-            logger.error(f"Frame capture failed: {e}")
+            logger.debug(f"Snapshot fetch failed: {e}")
+        
+        # Fallback to VideoCapture if opened
+        try:
+            if self.cap and self.cap.isOpened():
+                ret, frame = self.cap.read()
+                if ret:
+                    frame = cv2.resize(frame, self.resolution)
+                    self.last_frame = frame
+                    self.last_capture_time = time.time()
+                    self.connected = True
+                    return frame
+        except Exception as e:
+            logger.error(f"VideoCapture read failed: {e}")
         
         return None
     
-    def capture_for_classification(self) -> Optional[np.ndarray]:
+    def capture_for_classification(self, force: bool = False) -> Optional[np.ndarray]:
         """Capture a frame suitable for ML classification.
-        Respects the capture interval to avoid processing the same object."""
+        Respects the capture interval unless force=True."""
         current_time = time.time()
-        if current_time - self.last_capture_time < self.capture_interval:
+        if not force and (current_time - self.last_capture_time < self.capture_interval):
             return None  # Too soon since last capture
         
         frame = self.capture_frame()

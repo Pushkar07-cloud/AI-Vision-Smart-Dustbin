@@ -47,6 +47,7 @@ class ESP32Controller:
         self.last_sort_time = 0
         self.simulation_mode = self.config.get("system", {}).get("simulation_mode", False)
         self._lock = threading.Lock()
+        self.session = requests.Session()
         
         # State tracking
         self.current_position = "HOME"
@@ -68,7 +69,7 @@ class ESP32Controller:
             try:
                 url = f"http://{self.wifi_ip}:{self.wifi_port}/status"
                 logger.info(f"Connecting to ESP32 over Wi-Fi at {url}...")
-                resp = requests.get(url, timeout=self.timeout)
+                resp = self.session.get(url, timeout=self.timeout)
                 if resp.status_code == 200:
                     self.connected = True
                     logger.info(f"ESP32 connected over Wi-Fi: {resp.text}")
@@ -164,7 +165,7 @@ class ESP32Controller:
                 try:
                     url = f"http://{self.wifi_ip}:{self.wifi_port}/command?cmd={command}"
                     logger.info(f"Sending Wi-Fi command to ESP32: {url}")
-                    resp = requests.get(url, timeout=self.timeout)
+                    resp = self.session.get(url, timeout=self.timeout)
                     if resp.status_code == 200:
                         response = resp.text.strip()
                         logger.info(f"ESP32 Wi-Fi response: {response}")
