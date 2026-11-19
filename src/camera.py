@@ -36,6 +36,7 @@ class CameraManager:
         self.last_capture_time = 0
         self.last_frame: Optional[np.ndarray] = None
         self.simulation_mode = self.config.get("system", {}).get("simulation_mode", False)
+        self.session = requests.Session()
     
     def _load_config(self, config_path: str) -> dict:
         with open(config_path, "r") as f:
@@ -95,7 +96,7 @@ class CameraManager:
                     return frame
             
             # Fallback: snapshot mode
-            response = requests.get(self.snapshot_url, timeout=self.timeout)
+            response = self.session.get(self.snapshot_url, timeout=2.0)
             if response.status_code == 200:
                 img_array = np.frombuffer(response.content, dtype=np.uint8)
                 frame = cv2.imdecode(img_array, cv2.IMREAD_COLOR)

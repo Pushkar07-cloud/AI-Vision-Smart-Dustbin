@@ -3,8 +3,8 @@ title: AI Vision Smart Dustbin
 emoji: ♻️
 colorFrom: blue
 colorTo: green
-sdk: docker
-app_port: 7860
+sdk: streamlit
+app_file: app.py
 pinned: false
 ---
 

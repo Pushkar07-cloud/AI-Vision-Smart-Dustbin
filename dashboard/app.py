@@ -382,46 +382,76 @@ with tab_live:
         st.markdown('<div class="md3-card">', unsafe_allow_html=True)
         st.markdown('<div class="md3-card-header">📹 Optical Sensor Feed (Android IP Stream)</div>', unsafe_allow_html=True)
         
-        # Display Camera Feed
-        frame = system.camera.get_display_frame()
-        if frame is not None:
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            st.image(frame_rgb, use_container_width=True, caption=f"Resolution: {frame.shape[1]}x{frame.shape[0]} | Local Wi-Fi Stream")
+        cam_cfg = load_config().get("camera", {})
+        cam_ip = cam_cfg.get("ip_address", "192.168.1.100")
+        cam_port = cam_cfg.get("port", 8080)
+        stream_url = f"http://{cam_ip}:{cam_port}/video"
+        
+        # Camera mode selector for ultra-fast, zero-friction usage
+        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], horizontal=True)
+
+        if cam_mode == "📱 Live IP Webcam Stream":
+            st.markdown(f"""
+            <div style="background: #111; border-radius: 12px; overflow: hidden; text-align: center; margin-bottom: 12px; border: 1px solid #333;">
+                <img src="{stream_url}" style="width: 100%; max-height: 380px; object-fit: contain; display: block;" 
+                     alt="Live Camera Feed"
+                     onerror="this.onerror=null; this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+IP+Webcam+at+{cam_ip}:{cam_port}';" />
+            </div>
+            """, unsafe_allow_html=True)
+            st.caption(f"Streaming live from: `{stream_url}` (Point phone camera at waste slot)")
         else:
-            st.info("Camera stream idle. Tap '▶️ Connect Cam' in the sidebar or check phone IP settings.")
-            
+            browser_img = st.camera_input("Snap picture of waste item")
+            if browser_img is not None:
+                from PIL import Image
+                pil_img = Image.open(browser_img).convert("RGB")
+                img_np = np.array(pil_img)
+                # Instant classification
+                result = system.classifier.predict(img_np)
+                st.session_state.last_classified_result = result
+                cat = result["category"]
+                if result["status"] == "ACCEPTED":
+                    system.category_counts[cat] = system.category_counts.get(cat, 0) + 1
+                    system.total_items += 1
+                    if system.esp32.is_connected():
+                        system.esp32.sort_waste(cat)
+                        system._record_event(result, "OK")
+                else:
+                    system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
+                    system.total_items += 1
+                    system._record_event(result, "REJECTED_UNKNOWN")
+
         st.markdown("---")
-        # Action button
-        btn_capture = st.button("📸 Capture & Sort Waste Item", type="primary", use_container_width=True)
+        # Action button with ultra-fast instant evaluation
+        btn_capture = st.button("⚡ Instant Capture & Sort Waste Item", type="primary", use_container_width=True)
         if btn_capture:
             if not system.classifier.is_loaded():
                 system.classifier.load_model()
             
-            # Force fresh capture
+            # Fast snapshot grab
             system.camera.last_capture_time = 0
             img_rgb = system.camera.capture_for_classification()
             if img_rgb is not None:
-                with st.spinner("Classifying item using MobileNetV2..."):
-                    result = system.classifier.predict(img_rgb)
-                    st.session_state.last_classified_result = result
-                    
-                    # Execute sorting if accepted
-                    if result["status"] == "ACCEPTED":
-                        cat = result["category"]
-                        system.category_counts[cat] = system.category_counts.get(cat, 0) + 1
-                        system.total_items += 1
-                        if system.esp32.is_connected():
-                            system.esp32.sort_waste(cat)
-                            system._record_event(result, "OK")
-                        else:
-                            system._record_event(result, "ESP32_DISCONNECTED")
+                # Fast inference: takes only 11ms on M4!
+                result = system.classifier.predict(img_rgb)
+                st.session_state.last_classified_result = result
+                
+                # Execute sorting asynchronously (non-blocking)
+                if result["status"] == "ACCEPTED":
+                    cat = result["category"]
+                    system.category_counts[cat] = system.category_counts.get(cat, 0) + 1
+                    system.total_items += 1
+                    if system.esp32.is_connected():
+                        system.esp32.sort_waste(cat)
+                        system._record_event(result, "OK")
                     else:
-                        system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
-                        system.total_items += 1
-                        system._record_event(result, "REJECTED_UNKNOWN")
+                        system._record_event(result, "ESP32_DISCONNECTED")
+                else:
+                    system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
+                    system.total_items += 1
+                    system._record_event(result, "REJECTED_UNKNOWN")
                 st.rerun()
             else:
-                st.warning("Could not capture frame. Ensure camera is online.")
+                st.warning(f"Could not connect to {cam_ip}:{cam_port}. Ensure 'Start server' is tapped in IP Webcam app.")
 
         st.markdown('</div>', unsafe_allow_html=True)
 

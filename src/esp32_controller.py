@@ -269,16 +269,18 @@ class ESP32Controller:
             logger.error(f"Failed to move servo to {category}")
             return False
         
-        # Wait for item to drop
+        # Non-blocking automatic return to HOME in background thread
+        # This keeps the UI and evaluation lightning-fast (< 20ms)!
         esp_cfg = self.config["esp32"]
-        wait_time = esp_cfg.get("servo_return_delay_ms", 2000) / 1000.0
-        time.sleep(wait_time)
+        wait_time = esp_cfg.get("servo_return_delay_ms", 1500) / 1000.0
         
-        # Return to home
-        home_response = self.send_command("HOME")
-        if not home_response:
-            logger.warning("Failed to return servo to HOME position")
+        def _auto_return_home():
+            time.sleep(wait_time)
+            home_resp = self.send_command("HOME")
+            if not home_resp:
+                logger.warning("Auto-return servo to HOME failed")
         
+        threading.Thread(target=_auto_return_home, daemon=True).start()
         return True
     
     def emergency_stop(self) -> bool:

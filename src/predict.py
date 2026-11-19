@@ -14,7 +14,10 @@ import torch.nn.functional as F
 from PIL import Image
 from torchvision import models
 
-from preprocessing import get_inference_transforms
+try:
+    from src.preprocessing import get_inference_transforms
+except ImportError:
+    from preprocessing import get_inference_transforms
 
 logger = logging.getLogger(__name__)
 
