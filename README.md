@@ -1,3 +1,13 @@
+---
+title: AI Vision Smart Dustbin
+emoji: ♻️
+colorFrom: blue
+colorTo: green
+sdk: streamlit
+app_file: app.py
+pinned: false
+---
+
 # 🗑️ AI Smart Waste Segregation Dustbin
 
 An intelligent waste segregation system that uses **computer vision and machine learning** to automatically classify and sort waste into four categories: **Plastic**, **Organic**, **Paper**, and **Metal**.
