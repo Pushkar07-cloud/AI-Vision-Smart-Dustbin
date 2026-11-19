@@ -439,8 +439,13 @@ with tab_live:
 
         stream_url = f"http://{input_cam_ip}:{saved_cam_port}/video"
         
-        # Camera mode selector for ultra-fast, zero-friction usage
-        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], horizontal=True)
+        # Detect if running on Render Cloud or Local
+        is_cloud_env = bool(os.getenv("RENDER") or os.getenv("DYNO"))
+        default_mode_index = 1 if is_cloud_env else 0
+        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], index=default_mode_index, horizontal=True)
+
+        if is_cloud_env:
+            st.info("☁️ **Running on Render Cloud:** Use **📷 Browser Direct Camera** to snap pictures directly using your phone or laptop camera for instant zero-lag classification!")
 
         if cam_mode == "📱 Live IP Webcam Stream":
             col_hint1, col_hint2, col_hint3 = st.columns([1.3, 1.2, 1.3])

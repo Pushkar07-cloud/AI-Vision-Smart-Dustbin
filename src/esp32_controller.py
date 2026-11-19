@@ -3,6 +3,7 @@ ESP32 Serial Controller
 Manages USB serial communication with the ESP32 for servo control.
 """
 
+import os
 import json
 import time
 import logging
@@ -46,6 +47,7 @@ class ESP32Controller:
         self.last_sort_category = None
         self.last_sort_time = 0
         self.simulation_mode = self.config.get("system", {}).get("simulation_mode", False)
+        self.is_cloud = bool(os.getenv("RENDER") or os.getenv("DYNO"))
         self._lock = threading.Lock()
         self.session = requests.Session()
         
@@ -64,6 +66,11 @@ class ESP32Controller:
             logger.info("ESP32 running in SIMULATION mode")
             self.connected = True
             return True
+        
+        if self.is_cloud:
+            logger.info("Cloud environment detected (Render). Private LAN ESP32 disabled to prevent timeouts.")
+            self.connected = False
+            return False
         
         if self.connection_type == "wifi":
             try:

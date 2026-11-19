@@ -3,6 +3,7 @@ Camera Module - Android IP Camera Integration
 Connects to an Android phone running IP Webcam app over local Wi-Fi.
 """
 
+import os
 import cv2
 import numpy as np
 import requests
@@ -36,6 +37,10 @@ class CameraManager:
         self.last_capture_time = 0
         self.last_frame: Optional[np.ndarray] = None
         self.simulation_mode = self.config.get("system", {}).get("simulation_mode", False)
+        self.is_cloud = bool(os.getenv("RENDER") or os.getenv("DYNO"))
+        if self.is_cloud:
+            self.timeout = 0.5
+            self.max_retries = 1
         self.session = requests.Session()
     
     def _load_config(self, config_path: str) -> dict:
@@ -48,6 +53,11 @@ class CameraManager:
             logger.info("Camera running in SIMULATION mode")
             self.connected = True
             return True
+        
+        if self.is_cloud:
+            logger.info("Cloud environment detected (Render). Private LAN camera disabled to prevent timeouts.")
+            self.connected = False
+            return False
         
         for attempt in range(self.max_retries):
             try:
