@@ -482,13 +482,76 @@ with tab_live:
                     st.session_state["cached_preview"] = cv2.cvtColor(preview_frame, cv2.COLOR_BGR2RGB)
                     feed_placeholder.image(st.session_state["cached_preview"], caption="Camera Ready (Toggle '🔴 Stream Live Video' for real-time motion)", use_container_width=True)
                 else:
-                    feed_placeholder.info(f"Connecting to phone camera at {input_cam_ip}:{saved_cam_port}...")
+                    if is_cloud_env:
+                        feed_placeholder.warning(f"☁️ Cloud Mode: Render cannot reach local private IP {input_cam_ip}:{saved_cam_port}. Switch to '📷 Browser Direct Camera' above or run locally on your Mac (http://localhost:8501) for the live physical dustbin stream.")
+                    else:
+                        feed_placeholder.info(f"Connecting to phone camera at {input_cam_ip}:{saved_cam_port}...")
+
+            st.markdown("---")
+            # Action button with ultra-fast instant evaluation (Local IP Camera)
+            btn_col1, btn_col2 = st.columns([1.8, 1.2])
+            with btn_col1:
+                btn_capture = st.button("⚡ Instant Capture & Sort Waste Item", type="primary", use_container_width=True)
+            with btn_col2:
+                auto_eval = st.toggle("🔄 Continuous Auto (1s)", value=False, help="Continuously classify waste every second")
+
+            if btn_capture or auto_eval:
+                t_total_0 = time.time()
+                if not system.classifier.is_loaded():
+                    system.classifier.load_model()
+                
+                # Fast snapshot grab
+                t_cam_0 = time.time()
+                img_rgb = system.camera.capture_for_classification(force=True)
+                t_cam = (time.time() - t_cam_0) * 1000
+                
+                if img_rgb is not None:
+                    # Fast inference: takes only 11ms on M4!
+                    t_inf_0 = time.time()
+                    result = system.classifier.predict(img_rgb)
+                    t_inf = (time.time() - t_inf_0) * 1000
+                    total_latency = (time.time() - t_total_0) * 1000
+                    
+                    result["latency_cam_ms"] = round(t_cam, 1)
+                    result["latency_infer_ms"] = round(t_inf, 1)
+                    result["latency_total_ms"] = round(total_latency, 1)
+                    st.session_state.last_classified_result = result
+                    
+                    # Execute sorting asynchronously (non-blocking)
+                    if result["status"] == "ACCEPTED":
+                        cat = result["category"]
+                        system.category_counts[cat] = system.category_counts.get(cat, 0) + 1
+                        system.total_items += 1
+                        if system.esp32.is_connected():
+                            system.esp32.sort_waste(cat)
+                            system._record_event(result, "OK")
+                        else:
+                            system._record_event(result, "ESP32_DISCONNECTED")
+                    else:
+                        system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
+                        system.total_items += 1
+                        system._record_event(result, "REJECTED_UNKNOWN")
+                    
+                    if auto_eval:
+                        time.sleep(1.0)
+                    st.rerun()
+                else:
+                    if is_cloud_env:
+                        st.error(f"Cannot connect to private LAN IP {input_cam_ip} from cloud Render. Switch to '📷 Browser Direct Camera'!")
+                    else:
+                        st.warning(f"Could not connect to {input_cam_ip}:{saved_cam_port}. Ensure 'Start server' is running in IP Webcam.")
         else:
+            # Browser Direct Camera / File Upload Mode (Zero-lag Cloud & Remote Friendly)
+            st.caption("📸 Take a photo directly with your device camera or upload a file:")
             browser_img = st.camera_input("Snap picture of waste item")
-            if browser_img is not None:
+            uploaded_file = st.file_uploader("Or select waste image from file", type=["jpg", "jpeg", "png"])
+            
+            selected_source = browser_img or uploaded_file
+            if selected_source is not None:
                 from PIL import Image
-                pil_img = Image.open(browser_img).convert("RGB")
+                pil_img = Image.open(selected_source).convert("RGB")
                 img_np = np.array(pil_img)
+                
                 # Instant classification
                 t0 = time.time()
                 result = system.classifier.predict(img_np)
@@ -508,57 +571,6 @@ with tab_live:
                     system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
                     system.total_items += 1
                     system._record_event(result, "REJECTED_UNKNOWN")
-
-        st.markdown("---")
-        # Action button with ultra-fast instant evaluation
-        btn_col1, btn_col2 = st.columns([1.8, 1.2])
-        with btn_col1:
-            btn_capture = st.button("⚡ Instant Capture & Sort Waste Item", type="primary", use_container_width=True)
-        with btn_col2:
-            auto_eval = st.toggle("🔄 Continuous Auto (1s)", value=False, help="Continuously classify waste every second")
-
-        if btn_capture or auto_eval:
-            t_total_0 = time.time()
-            if not system.classifier.is_loaded():
-                system.classifier.load_model()
-            
-            # Fast snapshot grab
-            t_cam_0 = time.time()
-            img_rgb = system.camera.capture_for_classification(force=True)
-            t_cam = (time.time() - t_cam_0) * 1000
-            
-            if img_rgb is not None:
-                # Fast inference: takes only 11ms on M4!
-                t_inf_0 = time.time()
-                result = system.classifier.predict(img_rgb)
-                t_inf = (time.time() - t_inf_0) * 1000
-                total_latency = (time.time() - t_total_0) * 1000
-                
-                result["latency_cam_ms"] = round(t_cam, 1)
-                result["latency_infer_ms"] = round(t_inf, 1)
-                result["latency_total_ms"] = round(total_latency, 1)
-                st.session_state.last_classified_result = result
-                
-                # Execute sorting asynchronously (non-blocking)
-                if result["status"] == "ACCEPTED":
-                    cat = result["category"]
-                    system.category_counts[cat] = system.category_counts.get(cat, 0) + 1
-                    system.total_items += 1
-                    if system.esp32.is_connected():
-                        system.esp32.sort_waste(cat)
-                        system._record_event(result, "OK")
-                    else:
-                        system._record_event(result, "ESP32_DISCONNECTED")
-                else:
-                    system.category_counts["UNKNOWN"] = system.category_counts.get("UNKNOWN", 0) + 1
-                    system.total_items += 1
-                    system._record_event(result, "REJECTED_UNKNOWN")
-                
-                if auto_eval:
-                    time.sleep(1.0)
-                st.rerun()
-            else:
-                st.warning(f"Could not connect to {input_cam_ip}:{saved_cam_port}. Ensure 'Start server' is running in IP Webcam.")
 
         st.markdown('</div>', unsafe_allow_html=True)
 

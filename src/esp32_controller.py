@@ -165,7 +165,7 @@ class ESP32Controller:
             return None
         
         with self._lock:
-            if self.simulation_mode:
+            if self.simulation_mode or self.is_cloud:
                 return self._simulate_command(command)
             
             if self.connection_type == "wifi":

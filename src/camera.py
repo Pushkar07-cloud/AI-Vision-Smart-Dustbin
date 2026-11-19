@@ -47,6 +47,14 @@ class CameraManager:
         with open(config_path, "r") as f:
             return json.load(f)
     
+    def _is_private_ip(self, ip_str: str) -> bool:
+        """Check if an IP address belongs to RFC 1918 private space."""
+        import ipaddress
+        try:
+            return ipaddress.ip_address(ip_str).is_private
+        except ValueError:
+            return False
+
     def connect(self) -> bool:
         """Connect to the IP camera stream."""
         if self.simulation_mode:
@@ -82,6 +90,11 @@ class CameraManager:
         """Capture a single frame from the camera with ultra-low latency."""
         if self.simulation_mode:
             return self._generate_simulation_frame()
+        
+        # In cloud environments (Render), avoid polling unreachable RFC 1918 LAN IPs
+        if self.is_cloud and self._is_private_ip(self.ip):
+            logger.debug(f"Cloud mode active: skipping unreachable LAN IP {self.ip}")
+            return None
         
         # Fast snapshot fetch via HTTP (zero stream buffering lag)
         for url in [self.snapshot_url, f"http://{self.ip}:{self.port}/photo.jpg"]:
