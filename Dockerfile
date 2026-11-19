@@ -19,8 +19,9 @@ COPY src/ ./src/
 COPY config/ ./config/
 COPY models/ ./models/
 COPY dashboard/ ./dashboard/
+COPY app.py ./app.py
 
-EXPOSE 8000 8501
+EXPOSE 7860
 
-# Default command launches the FastAPI Edge server
-CMD ["uvicorn", "src.api_server:app", "--host", "0.0.0.0", "--port", "8000"]
+# Default command launches Streamlit on port 7860 (Hugging Face standard)
+CMD ["streamlit", "run", "dashboard/app.py", "--server.port=7860", "--server.address=0.0.0.0", "--server.headless=true"]
