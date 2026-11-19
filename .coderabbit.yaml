@@ -1,0 +1,34 @@
+# CodeRabbit Repository Configuration
+# AI Vision Smart Dustbin (BTech Robotics & AI Project)
+
+version: "2"
+language: "en-US"
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+chat:
+  auto_reply: true
+
+path_filters:
+  - "!dataset/**"
+  - "!models/*.pth"
+  - "!data/downloads/**"
+  - "!venv/**"
+  - "!*.log"
+
+knowledge_base:
+  guidelines:
+    - "Hardware safety: ESP32 GPIO is 3.3V tolerant. HC-SR04 Echo (5V) must use a voltage divider (1kΩ + 2kΩ)."
+    - "Servo motors must be powered from external LM2596 supply (+5V), NEVER from ESP32 3.3V."
+    - "External supply GND and ESP32 GND must always share a common ground."
+    - "Machine learning model uses MobileNetV2 with Apple Silicon MPS local inference."
+    - "Confidence threshold is 70% minimum; below 70% must be routed to UNKNOWN/REJECT without moving servo."
+    - "Serial communication operates at 115200 baud with ASCII/JSON command acknowledgment."
+    - "Dashboard follows Google Material Design 3 guidelines and web.dev standards."
