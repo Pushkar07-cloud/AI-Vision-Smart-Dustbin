@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  visionbin-api:
+    build: .
+    container_name: visionbin_api
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+
+  visionbin-dashboard:
+    build: .
+    container_name: visionbin_dashboard
+    restart: always
+    ports:
+      - "8501:8501"
+    command: ["streamlit", "run", "dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+    depends_on:
+      - visionbin-api

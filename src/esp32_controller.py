@@ -8,6 +8,7 @@ import time
 import logging
 import threading
 from typing import Optional
+import requests
 
 try:
     import serial
@@ -24,12 +25,15 @@ VALID_COMMANDS = {"PLASTIC", "ORGANIC", "PAPER", "METAL", "STOP", "HOME", "STATU
 
 
 class ESP32Controller:
-    """Controls the ESP32 via USB serial communication."""
+    """Controls the ESP32 via USB serial or Wi-Fi (HTTP REST)."""
     
     def __init__(self, config_path: str = "config/settings.json"):
         self.config = self._load_config(config_path)
         esp_cfg = self.config["esp32"]
         
+        self.connection_type = esp_cfg.get("connection_type", "serial").lower()
+        self.wifi_ip = esp_cfg.get("wifi_ip", "192.168.1.105")
+        self.wifi_port = esp_cfg.get("wifi_port", 80)
         self.port = esp_cfg["port"]
         self.baud_rate = esp_cfg["baud_rate"]
         self.timeout = esp_cfg["timeout_seconds"]
@@ -54,12 +58,27 @@ class ESP32Controller:
             return json.load(f)
     
     def connect(self) -> bool:
-        """Connect to the ESP32 via USB serial."""
+        """Connect to the ESP32 via USB serial or Wi-Fi."""
         if self.simulation_mode:
             logger.info("ESP32 running in SIMULATION mode")
             self.connected = True
             return True
         
+        if self.connection_type == "wifi":
+            try:
+                url = f"http://{self.wifi_ip}:{self.wifi_port}/status"
+                logger.info(f"Connecting to ESP32 over Wi-Fi at {url}...")
+                resp = requests.get(url, timeout=self.timeout)
+                if resp.status_code == 200:
+                    self.connected = True
+                    logger.info(f"ESP32 connected over Wi-Fi: {resp.text}")
+                    return True
+            except Exception as e:
+                logger.error(f"Failed to connect to ESP32 over Wi-Fi ({self.wifi_ip}): {e}")
+                self.connected = False
+                return False
+            return False
+
         if not SERIAL_AVAILABLE:
             logger.error("pyserial not installed. Install with: pip install pyserial")
             return False
@@ -140,6 +159,25 @@ class ESP32Controller:
         with self._lock:
             if self.simulation_mode:
                 return self._simulate_command(command)
+            
+            if self.connection_type == "wifi":
+                try:
+                    url = f"http://{self.wifi_ip}:{self.wifi_port}/command?cmd={command}"
+                    logger.info(f"Sending Wi-Fi command to ESP32: {url}")
+                    resp = requests.get(url, timeout=self.timeout)
+                    if resp.status_code == 200:
+                        response = resp.text.strip()
+                        logger.info(f"ESP32 Wi-Fi response: {response}")
+                        self.last_command = command
+                        self.last_command_time = time.time()
+                        self._update_state(command)
+                        return response
+                    else:
+                        logger.warning(f"ESP32 Wi-Fi returned status {resp.status_code}")
+                        return None
+                except Exception as e:
+                    logger.error(f"Wi-Fi communication error with ESP32: {e}")
+                    return None
             
             if not self.serial_conn or not self.serial_conn.is_open:
                 logger.error("Serial connection not open")

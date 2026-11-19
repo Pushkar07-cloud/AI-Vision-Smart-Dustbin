@@ -24,6 +24,10 @@ case "$MODE" in
         echo "🗑️ Starting AI Smart Dustbin Dashboard..."
         streamlit run dashboard/app.py
         ;;
+    api)
+        echo "🚀 Starting Production FastAPI Edge Microservice on port 8000..."
+        uvicorn src.api_server:app --host 0.0.0.0 --port 8000
+        ;;
     train)
         echo "🧠 Training waste classification model..."
         python src/train.py

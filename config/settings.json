@@ -24,6 +24,11 @@
         "device": "mps"
     },
     "esp32": {
+        "connection_type": "serial",
+        "wifi_ip": "192.168.1.105",
+        "wifi_port": 80,
+        "wifi_ssid": "YOUR_WIFI_SSID",
+        "wifi_password": "YOUR_WIFI_PASSWORD",
         "port": "/dev/cu.usbserial-0001",
         "baud_rate": 115200,
         "timeout_seconds": 2,
