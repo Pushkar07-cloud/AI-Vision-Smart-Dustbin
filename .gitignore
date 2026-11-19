@@ -1,0 +1,22 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.env
+
+# Raw downloaded archives and cache
+data/downloads/
+.DS_Store
+*.swp
+*.swo
+
+# IDE and Editor artifacts
+.vscode/
+.idea/
+
+# Streamlit config / cache
+.streamlit/

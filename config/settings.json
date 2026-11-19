@@ -1,0 +1,55 @@
+{
+    "camera": {
+        "ip_address": "192.168.1.100",
+        "port": 8080,
+        "stream_url_template": "http://{ip}:{port}/video",
+        "snapshot_url_template": "http://{ip}:{port}/shot.jpg",
+        "resolution": {
+            "width": 640,
+            "height": 480
+        },
+        "capture_interval_seconds": 2.0,
+        "connection_timeout_seconds": 5,
+        "max_retries": 3
+    },
+    "model": {
+        "name": "mobilenetv2",
+        "path": "models/waste_classifier.pth",
+        "input_size": 224,
+        "confidence_threshold": 0.70,
+        "categories": ["metal", "organic", "paper", "plastic"],
+        "batch_size": 32,
+        "learning_rate": 0.001,
+        "epochs": 15,
+        "device": "mps"
+    },
+    "esp32": {
+        "port": "/dev/cu.usbserial-0001",
+        "baud_rate": 115200,
+        "timeout_seconds": 2,
+        "servo_positions": {
+            "PLASTIC": 20,
+            "ORGANIC": 70,
+            "PAPER": 120,
+            "METAL": 170,
+            "HOME": 90
+        },
+        "servo_pin": 13,
+        "ultrasonic_trigger_pin": 5,
+        "ultrasonic_echo_pin": 18,
+        "object_detection_distance_cm": 15,
+        "servo_move_delay_ms": 1000,
+        "servo_return_delay_ms": 2000
+    },
+    "dashboard": {
+        "host": "localhost",
+        "port": 8501,
+        "history_file": "data/classification_history.csv",
+        "max_history_display": 50
+    },
+    "system": {
+        "simulation_mode": true,
+        "debug_mode": true,
+        "log_file": "data/system.log"
+    }
+}

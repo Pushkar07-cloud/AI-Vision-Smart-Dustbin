@@ -1,0 +1,36 @@
+{
+  "categories": [
+    "metal",
+    "organic",
+    "paper",
+    "plastic"
+  ],
+  "splits": {
+    "paper": {
+      "train": 698,
+      "validation": 149,
+      "test": 151
+    },
+    "metal": {
+      "train": 287,
+      "validation": 61,
+      "test": 62
+    },
+    "plastic": {
+      "train": 337,
+      "validation": 72,
+      "test": 73
+    },
+    "organic": {
+      "train": 105,
+      "validation": 22,
+      "test": 23
+    }
+  },
+  "notes": {
+    "organic": "Contains synthetic images. Replace with real photos for better accuracy.",
+    "paper": "Includes cardboard images from TrashNet.",
+    "plastic": "From TrashNet plastic category.",
+    "metal": "From TrashNet metal category."
+  }
+}
