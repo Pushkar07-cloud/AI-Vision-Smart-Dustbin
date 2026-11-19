@@ -18,6 +18,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import numpy as np
 import plotly.express as px
@@ -431,9 +432,93 @@ with tab_live:
         stream_url = f"http://{input_cam_ip}:{saved_cam_port}/video"
         
         # Camera mode selector for ultra-fast, zero-friction usage
-        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📷 Browser Direct Camera"], horizontal=True)
+        cam_mode = st.radio("Camera Source", ["📱 Live IP Webcam Stream", "📹 Raw Stream (/video)", "📷 Browser Direct Camera"], horizontal=True)
 
         if cam_mode == "📱 Live IP Webcam Stream":
+            player_html = f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+            <style>
+                body {{ margin: 0; padding: 0; background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }}
+                .video-box {{
+                    background: #111;
+                    border-radius: 12px;
+                    overflow: hidden;
+                    text-align: center;
+                    border: 1px solid #333;
+                    position: relative;
+                    height: 360px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }}
+                .video-box img {{
+                    max-width: 100%;
+                    max-height: 100%;
+                    object-fit: contain;
+                    display: block;
+                }}
+                .badge {{
+                    position: absolute;
+                    top: 10px;
+                    left: 12px;
+                    background: rgba(0,0,0,0.7);
+                    color: #00e676;
+                    padding: 4px 10px;
+                    border-radius: 16px;
+                    font-size: 11px;
+                    font-weight: 600;
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                }}
+                .badge-dot {{
+                    width: 8px;
+                    height: 8px;
+                    background: #00e676;
+                    border-radius: 50%;
+                    display: inline-block;
+                }}
+            </style>
+            </head>
+            <body>
+            <div class="video-box">
+                <img id="liveCamFeed" src="http://{input_cam_ip}:{saved_cam_port}/shot.jpg" alt="Connecting to IP Webcam..." onerror="this.src='https://placehold.co/640x360/222/fff?text=Waiting+for+phone+camera...';" />
+                <div class="badge">
+                    <span class="badge-dot"></span> LIVE HD STREAM
+                </div>
+            </div>
+            <script>
+                (function() {{
+                    var img = document.getElementById('liveCamFeed');
+                    var baseUrl = 'http://{input_cam_ip}:{saved_cam_port}/shot.jpg';
+                    var running = true;
+                    function fetchFrame() {{
+                        if (!running) return;
+                        var nextImg = new Image();
+                        nextImg.onload = function() {{
+                            if (img) img.src = nextImg.src;
+                            setTimeout(fetchFrame, 60);
+                        }};
+                        nextImg.onerror = function() {{
+                            setTimeout(fetchFrame, 1000);
+                        }};
+                        nextImg.src = baseUrl + '?t=' + Date.now();
+                    }}
+                    fetchFrame();
+                }})();
+            </script>
+            </body>
+            </html>
+            """
+            components.html(player_html, height=370)
+            col_hint1, col_hint2 = st.columns([2, 1])
+            with col_hint1:
+                st.caption(f"Continuous live feed via `http://{input_cam_ip}:{saved_cam_port}/shot.jpg`")
+            with col_hint2:
+                st.markdown(f'<a href="http://{input_cam_ip}:{saved_cam_port}/" target="_blank" style="font-size: 0.8rem; text-decoration: none; font-weight: 500;">🌐 Open Phone Control Panel</a>', unsafe_allow_html=True)
+        elif cam_mode == "📹 Raw Stream (/video)":
             st.markdown(f"""
             <div style="background: #111; border-radius: 12px; overflow: hidden; text-align: center; margin-bottom: 8px; border: 1px solid #333;">
                 <img src="{stream_url}" style="width: 100%; max-height: 380px; object-fit: contain; display: block;" 
@@ -443,9 +528,9 @@ with tab_live:
             """, unsafe_allow_html=True)
             col_hint1, col_hint2 = st.columns([2, 1])
             with col_hint1:
-                st.caption(f"Streaming from: `{stream_url}`")
+                st.caption(f"Raw MJPEG: `{stream_url}`")
             with col_hint2:
-                st.markdown(f'<a href="{stream_url}" target="_blank" style="font-size: 0.8rem; text-decoration: none; font-weight: 500;">🔗 Open Stream Directly</a>', unsafe_allow_html=True)
+                st.markdown(f'<a href="{stream_url}" target="_blank" style="font-size: 0.8rem; text-decoration: none; font-weight: 500;">🔗 Open Raw URL</a>', unsafe_allow_html=True)
         else:
             browser_img = st.camera_input("Snap picture of waste item")
             if browser_img is not None:
