@@ -16,6 +16,20 @@ Built as a BTech Robotics & Artificial Intelligence project.
 
 ---
 
+## ⚡ Latest Production Build — Standalone Edge AI (ESP32-CAM + DevKit V1)
+
+The newest production hardware setup runs **on-device Edge Impulse inference directly on an AI-Thinker ESP32-CAM (`GC2145`)** paired with an **ESP32 DevKit V1**, **HC-SR04 ultrasonic sensor**, and **MG996R servo** (no laptop or cloud required for sorting):
+
+- **Start Here (Visual Wiring & Setup):** [`OPEN_ME_START_HERE.html`](./OPEN_ME_START_HERE.html) · [`SETUP_AND_WIRING_GUIDE.md`](./SETUP_AND_WIRING_GUIDE.md) · [`README_FIRST.txt`](./README_FIRST.txt)
+- **ESP32-CAM Firmware:** [`Sketches/_final/_final.ino`](./Sketches/_final/_final.ino) *(on-device classification + live web preview)*
+- **Main Controller Firmware:** [`Sketches/_esp32_controller/_esp32_controller.ino`](./Sketches/_esp32_controller/_esp32_controller.ino) *(calibrated angles: Home `100°` / Recyclable `60°` / Non-Recyclable `140°`, `15 cm` trigger with `1 s` settle delay)*
+- **Servo Calibration Utility:** [`Sketches/_servo_calibrator/_servo_calibrator.ino`](./Sketches/_servo_calibrator/_servo_calibrator.ino)
+- **Arduino Inference Library:** [`Libraries/final_project_inferencing/`](./Libraries/final_project_inferencing/)
+
+*(Everything below documents the companion Python / PyTorch MobileNetV2 + Streamlit/FastAPI web dashboard version.)*
+
+---
+
 ## 📋 Table of Contents
 
 - [Project Overview](#project-overview)
